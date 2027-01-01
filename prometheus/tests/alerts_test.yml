@@ -1,0 +1,43 @@
+rule_files:
+  - ../alerts.yml
+evaluation_interval: 5s
+
+tests:
+  - name: NginxDown fires only after 15 seconds of failure
+    interval: 5s
+    input_series:
+      - series: 'probe_success{job="nginx-http", instance="http://web-node/"}'
+        values: "1 1 0 0 0 0 0 0 1 1"
+    alert_rule_test:
+      - eval_time: 20s
+        alertname: NginxDown
+      - eval_time: 25s
+        alertname: NginxDown
+        exp_alerts:
+          - exp_labels: {severity: critical, job: nginx-http, instance: "http://web-node/"}
+            exp_annotations: {summary: "NGINX is not responding at http://web-node/"}
+      - eval_time: 40s
+        alertname: NginxDown
+
+  - name: A single failed probe does not fire
+    interval: 5s
+    input_series:
+      - series: 'probe_success{job="nginx-http", instance="http://web-node/"}'
+        values: "1 0 1 1 1 1 1"
+    alert_rule_test:
+      - eval_time: 30s
+        alertname: NginxDown
+
+  - name: HighCpuUsage fires at 90 percent but not at 50 percent
+    interval: 5s
+    input_series:
+      - series: 'node_cpu_seconds_total{mode="idle", cpu="0", instance="busy"}'
+        values: "0+0.5x60"
+      - series: 'node_cpu_seconds_total{mode="idle", cpu="0", instance="normal"}'
+        values: "0+2.5x60"
+    alert_rule_test:
+      - eval_time: 3m
+        alertname: HighCpuUsage
+        exp_alerts:
+          - exp_labels: {severity: warning, instance: busy}
+            exp_annotations: {summary: "CPU usage is 90% on busy"}

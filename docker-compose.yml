@@ -1,0 +1,115 @@
+name: self-healing-infra
+
+x-defaults: &defaults
+  restart: unless-stopped
+  security_opt: ["no-new-privileges:true"]
+  logging:
+    options: {max-size: "5m", max-file: "2"}
+
+services:
+  web-node:
+    <<: *defaults
+    build: ./web-node
+    hostname: web-node
+    init: true
+    # sudo is needed by Ansible, so this one service allows privilege changes.
+    security_opt: []
+    ports: ["127.0.0.1:8080:80"]
+    networks: [web, management]
+    secrets: [ansible_public_key, web_node_host_key]
+    mem_limit: 192m
+
+  blackbox:
+    <<: *defaults
+    image: prom/blackbox-exporter:v0.30.0
+    command: ["--config.file=/etc/blackbox/blackbox.yml"]
+    volumes: ["./blackbox:/etc/blackbox:ro"]
+    networks: [web, monitoring]
+    cap_drop: [ALL]
+    read_only: true
+    mem_limit: 64m
+
+  node-exporter:
+    <<: *defaults
+    image: prom/node-exporter:v1.13.1
+    # CPU figures cover the whole WSL virtual machine, not one container.
+    command: ["--collector.disable-defaults", "--collector.cpu", "--collector.loadavg", "--collector.meminfo"]
+    networks: [monitoring]
+    cap_drop: [ALL]
+    read_only: true
+    mem_limit: 64m
+
+  prometheus:
+    <<: *defaults
+    image: prom/prometheus:v3.17.0
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=3d
+      - --web.external-url=http://localhost:9090
+    ports: ["127.0.0.1:9090:9090"]
+    volumes:
+      - ./prometheus:/etc/prometheus:ro
+      - prometheus-data:/prometheus
+    networks: [monitoring]
+    cap_drop: [ALL]
+    mem_limit: 384m
+
+  alertmanager:
+    <<: *defaults
+    image: prom/alertmanager:v0.35.1
+    command:
+      - --config.file=/etc/alertmanager/alertmanager.yml
+      - --storage.path=/alertmanager
+      - --cluster.listen-address=
+      - --web.external-url=http://localhost:9093
+    user: "${HOST_UID:?Run scripts/setup.sh first}:${HOST_GID:?Run scripts/setup.sh first}"
+    ports: ["127.0.0.1:9093:9093"]
+    volumes: ["./alertmanager:/etc/alertmanager:ro"]
+    tmpfs: ["/alertmanager:uid=${HOST_UID},gid=${HOST_GID},mode=0700"]
+    networks: [monitoring]
+    secrets: [webhook_token]
+    cap_drop: [ALL]
+    mem_limit: 96m
+
+  webhook:
+    <<: *defaults
+    build:
+      context: ./webhook
+      target: runtime
+      args:
+        HOST_UID: "${HOST_UID}"
+        HOST_GID: "${HOST_GID}"
+    init: true
+    # No published port: only containers on these networks can connect.
+    networks: [monitoring, management]
+    environment:
+      ANSIBLE_CONFIG: /ansible/ansible.cfg
+      ANSIBLE_HOME: /tmp/.ansible
+      ANSIBLE_LOCAL_TEMP: /tmp/.ansible/tmp
+      PYTHONWARNINGS: "ignore:DSA is deprecated"
+      TZ: UTC
+    volumes:
+      - ./ansible:/ansible:ro
+      - ./logs:/logs
+    secrets: [webhook_token, ansible_key, known_hosts]
+    cap_drop: [ALL]
+    read_only: true
+    tmpfs: ["/tmp:uid=${HOST_UID},gid=${HOST_GID},mode=0700"]
+    mem_limit: 256m
+
+networks:
+  web:
+  monitoring:
+  management:
+    internal: true
+
+volumes:
+  prometheus-data:
+
+secrets:
+  webhook_token: {file: ./secrets/webhook_token}
+  ansible_key: {file: ./secrets/ansible_key}
+  ansible_public_key: {file: ./secrets/ansible_key.pub}
+  known_hosts: {file: ./secrets/known_hosts}
+  web_node_host_key: {file: ./secrets/web_node_host_key}

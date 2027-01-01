@@ -1,0 +1,41 @@
+---
+# Idempotent: a healthy NGINX is left unchanged (changed=0).
+- name: Recover NGINX
+  hosts: web
+  become: true
+  gather_facts: false
+
+  tasks:
+    - name: Check that the NGINX configuration is valid
+      ansible.builtin.command: nginx -t
+      changed_when: false
+
+    - name: Check whether NGINX answers requests
+      ansible.builtin.uri:
+        url: http://127.0.0.1/
+        timeout: 3
+      register: page
+      failed_when: false
+
+    # The service script stops only the master process. Frozen workers would
+    # survive, keep port 80 and prevent the new NGINX from starting.
+    - name: Clear leftover NGINX processes if it is not answering
+      ansible.builtin.command: pkill -KILL -x nginx
+      register: cleared
+      changed_when: cleared.rc == 0
+      failed_when: cleared.rc not in [0, 1] # 1 means there was nothing to clear
+      when: page.status != 200
+
+    - name: Ensure NGINX is started
+      ansible.builtin.service:
+        name: nginx
+        state: started
+
+    - name: Confirm that NGINX answers requests
+      ansible.builtin.uri:
+        url: http://127.0.0.1/
+        timeout: 3
+      register: final_page
+      retries: 3
+      delay: 1
+      until: final_page.status == 200

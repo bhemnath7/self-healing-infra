@@ -1,0 +1,28 @@
+groups:
+  - name: self-healing
+    rules:
+      - alert: NginxDown
+        expr: probe_success{job="nginx-http"} == 0
+        for: 15s
+        labels:
+          severity: critical
+        annotations:
+          summary: "NGINX is not responding at {{ $labels.instance }}"
+
+      - alert: HighCpuUsage
+        expr: 100 * (1 - avg by (instance) (rate(node_cpu_seconds_total{mode="idle"}[1m]))) > 80
+        for: 30s
+        labels:
+          severity: warning
+        annotations:
+          summary: 'CPU usage is {{ $value | printf "%.0f" }}% on {{ $labels.instance }}'
+
+      # Without these components the recovery loop cannot work. Shown in the
+      # Prometheus and Alertmanager pages only; there is no automatic repair.
+      - alert: MonitoringComponentDown
+        expr: up == 0 or probe_success{job="webhook-http"} == 0
+        for: 30s
+        labels:
+          severity: critical
+        annotations:
+          summary: "{{ $labels.job }} is unavailable ({{ $labels.instance }})"

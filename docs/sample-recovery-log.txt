@@ -1,0 +1,18 @@
+Real entries from logs/recovery.log, captured during testing.
+
+1. NGINX stopped: recovered automatically
+{"time": "2027-01-01T18:29:30+0000", "event": "RECOVERY_ATTEMPT", "incident": "0615e877", "alert": "NginxDown", "playbook": "recover_nginx.yml", "attempt": 1, "max_attempts": 3}
+{"time": "2027-01-01T18:29:48+0000", "event": "RECOVERED", "incident": "0615e877", "alert": "NginxDown", "attempts": 1, "seconds": 18.7}
+
+2. NGINX configuration broken: recovery failed and escalated
+{"time": "2027-01-01T18:07:05+0000", "event": "RECOVERY_ATTEMPT", "incident": "ee5c5394", "alert": "NginxDown", "playbook": "recover_nginx.yml", "attempt": 1, "max_attempts": 3}
+{"time": "2027-01-01T18:07:09+0000", "event": "ATTEMPT_FAILED", "incident": "ee5c5394", "alert": "NginxDown", "attempt": 1, "reason": "playbook exit code 2"}
+{"time": "2027-01-01T18:07:19+0000", "event": "RECOVERY_ATTEMPT", "incident": "ee5c5394", "alert": "NginxDown", "playbook": "recover_nginx.yml", "attempt": 2, "max_attempts": 3}
+{"time": "2027-01-01T18:07:23+0000", "event": "ATTEMPT_FAILED", "incident": "ee5c5394", "alert": "NginxDown", "attempt": 2, "reason": "playbook exit code 2"}
+{"time": "2027-01-01T18:07:33+0000", "event": "RECOVERY_ATTEMPT", "incident": "ee5c5394", "alert": "NginxDown", "playbook": "recover_nginx.yml", "attempt": 3, "max_attempts": 3}
+{"time": "2027-01-01T18:07:36+0000", "event": "ATTEMPT_FAILED", "incident": "ee5c5394", "alert": "NginxDown", "attempt": 3, "reason": "playbook exit code 2"}
+{"time": "2027-01-01T18:07:36+0000", "event": "ESCALATED", "incident": "ee5c5394", "alert": "NginxDown", "attempts": 3, "seconds": 29.9, "message": "Automatic recovery failed. Manual action is required."}
+
+3. High CPU usage: diagnostics collected
+{"time": "2027-01-01T18:35:40+0000", "event": "RECOVERY_ATTEMPT", "incident": "bcf55728", "alert": "HighCpuUsage", "playbook": "collect_diagnostics.yml", "attempt": 1, "max_attempts": 1}
+{"time": "2027-01-01T18:35:45+0000", "event": "DIAGNOSTICS_COLLECTED", "incident": "bcf55728", "alert": "HighCpuUsage", "attempts": 1, "seconds": 5.6}

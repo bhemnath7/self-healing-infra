@@ -1,0 +1,6 @@
+# Generated locally by scripts/setup.sh - never commit
+secrets/
+.env
+logs/
+__pycache__/
+.pytest_cache/

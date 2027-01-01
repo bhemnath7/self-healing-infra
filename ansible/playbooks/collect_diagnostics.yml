@@ -1,0 +1,20 @@
+---
+# Read-only: records what is using the CPU. It does not restart anything.
+- name: Collect CPU diagnostics
+  hosts: web
+  gather_facts: false
+
+  tasks:
+    - name: Read load average
+      ansible.builtin.command: uptime
+      register: load
+      changed_when: false
+
+    - name: List the processes using the most CPU
+      ansible.builtin.command: ps -eo pid,user,pcpu,pmem,etime,comm --sort=-pcpu
+      register: processes
+      changed_when: false
+
+    - name: Show diagnostics
+      ansible.builtin.debug:
+        msg: "{{ [load.stdout] + processes.stdout_lines[:11] }}"

@@ -1,0 +1,22 @@
+route:
+  receiver: ui-only
+  group_by: [alertname, instance]
+  group_wait: 5s
+  group_interval: 10s
+  repeat_interval: 1m
+  routes:
+    - matchers: ['alertname=~"NginxDown|HighCpuUsage"']
+      receiver: recovery-webhook
+
+receivers:
+  - name: ui-only
+  - name: recovery-webhook
+    webhook_configs:
+      - url: http://webhook:5000/alerts
+        send_resolved: true
+        max_alerts: 20
+        http_config:
+          follow_redirects: false
+          authorization:
+            type: Bearer
+            credentials_file: /run/secrets/webhook_token

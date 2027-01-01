@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Automated Self-Healing Infrastructure - Project Report</title>
+<style>
+@page{size:A4;margin:14mm 16mm}
+body{font:10pt/1.42 "Segoe UI",Arial,sans-serif;color:#1e293b;margin:0}
+h1{font-size:18pt;margin:0;color:#14532d}h2{font-size:12pt;margin:11pt 0 3pt;color:#14532d}
+p{margin:3pt 0 5pt}.sub{color:#475569;margin-bottom:8pt}ul{margin:3pt 0;padding-left:15pt}li{margin:2pt 0}
+table{border-collapse:collapse;width:100%;margin:5pt 0;font-size:9.3pt}th,td{border-bottom:.6pt solid #cbd5e1;padding:3pt 5pt;text-align:left;vertical-align:top}th{color:#14532d}
+tr,figure,li{break-inside:avoid}h2{break-after:avoid}img{max-width:100%}.diagram{display:block;width:76%;margin:0 auto}
+.shots{display:flex;gap:8pt;width:84%;margin:0 auto}.shots figure{flex:1;margin:5pt 0}.shots img{border:.6pt solid #cbd5e1}figcaption{font-size:8.5pt;color:#475569}
+</style></head><body>
+<h1>Automated Self-Healing Infrastructure</h1>
+<p class="sub">Using Prometheus, Alertmanager, Ansible and Docker &nbsp;|&nbsp; Project report, January 2027 &nbsp;|&nbsp; Hemnath B</p>
+
+<h2>Objective</h2>
+<p>When a web server stops, someone normally has to notice, log in and restart it. This project automates that work. It detects that an NGINX website has failed, repairs it, and confirms from the outside that it is working again. When it cannot repair the fault, it stops and asks for manual action.</p>
+
+<h2>Architecture</h2>
+<img class="diagram" src="architecture.svg" alt="Architecture diagram">
+<p>Six containers run on one computer through Docker Compose. NGINX runs in an Ubuntu container that behaves like a small server, and Ansible repairs it over SSH. Alertmanager cannot run Ansible itself, so a Python webhook receives its alerts and decides whether to act.</p>
+
+<h2>Recovery process</h2>
+<table>
+<tr><th style="width:21%">Stage</th><th>What happens</th></tr>
+<tr><td>Detect</td><td>Blackbox Exporter requests the web page every 5 seconds. After 15 seconds of failure, Prometheus fires the <b>NginxDown</b> alert.</td></tr>
+<tr><td>Decide</td><td>Alertmanager posts the alert to the webhook, which checks the token, the payload, the list of permitted alerts and the cooldown.</td></tr>
+<tr><td>Repair</td><td>Ansible validates the NGINX configuration, clears frozen processes if the page does not answer, and starts NGINX. A healthy server is left unchanged.</td></tr>
+<tr><td>Verify</td><td>The webhook logs success only after Prometheus reports a new successful check made after the repair.</td></tr>
+<tr><td>Escalate</td><td>After three failed attempts, automation stops and the log records that manual action is required.</td></tr>
+</table>
+<p>High CPU usage triggers a read-only playbook that records the busiest processes. It does not restart NGINX, because a restart would not remove the cause.</p>
+
+<h2>Test results</h2>
+<table><tr><th style='width:34%'>Test</th><th>Result</th></tr><tr><td>NGINX stopped (5 runs)</td><td>Recovered automatically every time. Median 39.5 s, range 38.8 to 50.0 s</td></tr><tr><td>NGINX frozen</td><td>Recovered on the first attempt after the playbook was improved</td></tr><tr><td>NGINX configuration broken</td><td>Three attempts failed, then escalated. Repeat alerts were ignored until a manual repair</td></tr><tr><td>High CPU usage</td><td>Alert fired and the busiest processes were recorded. Nothing was restarted</td></tr><tr><td>Blackbox Exporter stopped</td><td>MonitoringComponentDown fired, with no false NginxDown alert</td></tr><tr><td>Missing or wrong webhook token</td><td>Rejected with HTTP 401</td></tr><tr><td>SSH as root, without a key, or to an unknown host</td><td>Refused</td></tr><tr><td>Automated checks</td><td>All passed: 25 webhook unit tests, alert rule tests and configuration checks</td></tr></table><p>Recovery time runs from the stop command until the website answers again: 45.5, 50.0, 39.2, 38.8 and 39.5 seconds. Most of it is detection, including a deliberate 15-second wait that avoids reacting to a brief glitch. Ansible takes about 10 to 15 seconds.</p>
+
+<div class="shots">
+<figure><img src="screenshots/03-prometheus-alert-firing.png" alt="Prometheus alert"><figcaption>Prometheus: NginxDown firing during the failed recovery test</figcaption></figure>
+<figure><img src="screenshots/05-nginx-recovery-graph.png" alt="Recovery graph"><figcaption>Prometheus: website check over time (1 = up, 0 = down)</figcaption></figure>
+</div>
+
+<h2>Security</h2>
+<ul>
+<li>The webhook rejects requests without the correct token, and its port is not reachable from the host.</li>
+<li>Alert text is never passed to Ansible or a shell. Each permitted alert maps to one fixed playbook.</li>
+<li>SSH accepts keys only, refuses root, and checks the server's identity. Secrets are generated locally and never committed.</li>
+<li>The webhook runs as a normal user with a read-only file system, and has no access to the Docker socket.</li>
+</ul>
+
+<h2>Problems found and solved</h2>
+<ul>
+<li><b>Frozen NGINX:</b> the first playbook failed because the service script stopped only the main process, and frozen workers kept port 80. The playbook now clears all leftover processes, and recovery succeeds on the first attempt.</li>
+<li><b>Clock jumps:</b> the Windows clock was 51 seconds slow, so the WSL clock kept jumping and one measurement came out negative. Timing now uses a clock that cannot jump, and the affected results were discarded and measured again.</li>
+</ul>
+
+<h2>Limitations and next steps</h2>
+<p>Everything runs on one computer, so recovery stops if Docker stops. Escalations appear in the log and in Alertmanager, but no message is sent. Cooldown state is lost if the webhook restarts, and the Ansible user has full administrator rights on the web server. The most useful next steps are email or chat notifications for escalations, encrypted traffic between components, and a separate machine for monitoring.</p>
+
+<h2>Conclusion</h2>
+<p>The system meets its objective. It restored a stopped NGINX server in all five timed runs, in 50 seconds or less, without manual work. It also handled the harder cases correctly: it repaired a frozen server, and it stopped and escalated when the fault was one it could not fix.</p>
+<p>Source code: github.com/bhemnath7/self-healing-infra</p>
+</body></html>
