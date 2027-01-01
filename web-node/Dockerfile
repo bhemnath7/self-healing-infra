@@ -13,5 +13,5 @@ COPY default.conf /etc/nginx/sites-available/default
 COPY index.html /var/www/html/index.html
 COPY --chmod=0755 entrypoint.sh /usr/local/bin/entrypoint.sh
 
-EXPOSE 80 22
+EXPOSE 80
 ENTRYPOINT ["/usr/local/bin/entrypoint.sh"]

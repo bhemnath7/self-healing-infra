@@ -1,6 +1,25 @@
 # Generated locally by scripts/setup.sh - never commit
 secrets/
 .env
+.env.*
 logs/
+
+# Keys and credentials that might be added by accident
+*.pem
+*.key
+*.p12
+*.pfx
+id_rsa*
+id_ecdsa*
+id_ed25519*
+*_token
+.vault_pass*
+
+# Tool output
+*.log
 __pycache__/
 .pytest_cache/
+.venv/
+.vscode/
+.idea/
+.playwright-mcp/

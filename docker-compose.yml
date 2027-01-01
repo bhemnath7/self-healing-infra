@@ -14,6 +14,9 @@ services:
     init: true
     # sudo is needed by Ansible, so this one service allows privilege changes.
     security_opt: []
+    # Only what sshd, sudo and NGINX need.
+    cap_drop: [ALL]
+    cap_add: [AUDIT_WRITE, CHOWN, DAC_OVERRIDE, FOWNER, KILL, NET_BIND_SERVICE, SETGID, SETUID, SYS_CHROOT]
     ports: ["127.0.0.1:8080:80"]
     networks: [web, management]
     secrets: [ansible_public_key, web_node_host_key]
@@ -22,6 +25,7 @@ services:
   blackbox:
     <<: *defaults
     image: prom/blackbox-exporter:v0.30.0
+    user: "65534:65534"
     command: ["--config.file=/etc/blackbox/blackbox.yml"]
     volumes: ["./blackbox:/etc/blackbox:ro"]
     networks: [web, monitoring]
@@ -53,6 +57,7 @@ services:
       - prometheus-data:/prometheus
     networks: [monitoring]
     cap_drop: [ALL]
+    read_only: true
     mem_limit: 384m
 
   alertmanager:
@@ -70,6 +75,7 @@ services:
     networks: [monitoring]
     secrets: [webhook_token]
     cap_drop: [ALL]
+    read_only: true
     mem_limit: 96m
 
   webhook:

@@ -101,7 +101,7 @@ This runs the webhook unit tests and the alert rule tests, and validates the Pro
 - **Webhook access:** requires a bearer token, and its port is not published to the host.
 - **Input:** the size and structure of each request are checked. Alert text never reaches Ansible or a shell; each permitted alert maps to one fixed playbook.
 - **SSH:** keys only, no root login, no forwarding, and the server's identity is pinned.
-- **Containers:** the webhook runs as a normal user with a read-only file system and no Linux capabilities. Nothing has access to the Docker socket.
+- **Containers:** every container except `web-node` runs as a normal user with a read-only file system and no Linux capabilities. Nothing has access to the Docker socket.
 - **Web pages:** ports are open on `localhost` only.
 
 ## Limitations
@@ -111,7 +111,7 @@ This runs the webhook unit tests and the alert rule tests, and validates the Pro
 - Cooldown and escalation state is kept in memory and is lost when the webhook restarts.
 - An escalation is written to the log and stays visible in Alertmanager. No email or chat message is sent.
 - Traffic between containers uses HTTP. A multi-server deployment would need TLS.
-- The Ansible user has full `sudo` rights on `web-node`.
+- `web-node` runs its SSH server as root, as SSH servers do, and the Ansible user has full `sudo` rights there. Its Linux capabilities are reduced, and port 22 is not published to the host.
 - On WSL, CPU usage covers the whole virtual machine.
 
 ## Troubleshooting
